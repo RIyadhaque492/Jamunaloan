@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { COLUMNS, FILTER_COLUMNS } from "../lib/columns";
+import { COLUMNS, FILTER_COLUMNS, PK } from "../lib/columns";
+import MemberForm from "../components/MemberForm";
 
 const labelOf = (k) => COLUMNS.find((c) => c.key === k)?.label ?? k;
 
@@ -13,10 +14,15 @@ export default function SearchPage() {
   const [data, setData] = useState({ rows: [], total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [form, setForm] = useState(null); // null | { initial: row | null }
 
-  useEffect(() => {
+  const loadOptions = useCallback(() => {
     fetch("/api/options").then((r) => r.json()).then((o) => !o.error && setOptions(o)).catch(() => {});
   }, []);
+  useEffect(() => {
+    loadOptions();
+    if (new URLSearchParams(window.location.search).has("add")) setForm({ initial: null });
+  }, [loadOptions]);
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -31,14 +37,25 @@ export default function SearchPage() {
     setLoading(false);
   }, [q, filters, page, pageSize]);
 
-  // debounce typing
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+
+  async function del(row) {
+    if (!confirm(`Delete member ${row[PK]} (${row.member_name || "no name"})?\nThis cannot be undone.`)) return;
+    const res = await fetch(`/api/members?id=${encodeURIComponent(row[PK])}`, { method: "DELETE" });
+    const j = await res.json();
+    if (!res.ok) return alert(j.error || "Delete failed");
+    load();
+  }
 
   const pages = Math.max(1, Math.ceil(data.total / pageSize));
 
   return (
     <>
-      <h1>Search members</h1>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 16 }}>
+        <h1 style={{ margin: 0 }}>Members</h1>
+        <button onClick={() => setForm({ initial: null })}>＋ Add member</button>
+      </div>
+
       <div className="card">
         <div className="row">
           <input type="search" placeholder="Name, Profile ID, NID, phone, business…" value={q}
@@ -58,10 +75,16 @@ export default function SearchPage() {
 
       <div className="tablewrap">
         <table>
-          <thead><tr>{COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+          <thead><tr><th>Actions</th>{COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
           <tbody>
             {data.rows.map((r) => (
-              <tr key={r.profile_id}>{COLUMNS.map((c) => <td key={c.key}>{r[c.key] ?? ""}</td>)}</tr>
+              <tr key={r[PK]}>
+                <td className="actions-cell">
+                  <button className="mini secondary" onClick={() => setForm({ initial: r })}>Edit</button>{" "}
+                  <button className="mini danger" onClick={() => del(r)}>Delete</button>
+                </td>
+                {COLUMNS.map((c) => <td key={c.key}>{r[c.key] ?? ""}</td>)}
+              </tr>
             ))}
           </tbody>
         </table>
@@ -75,6 +98,15 @@ export default function SearchPage() {
           {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} / page</option>)}
         </select>
       </div>
+
+      {form && (
+        <MemberForm
+          initial={form.initial}
+          options={options}
+          onClose={() => setForm(null)}
+          onSaved={() => { setForm(null); load(); loadOptions(); }}
+        />
+      )}
     </>
   );
 }

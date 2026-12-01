@@ -1,5 +1,5 @@
 import "./globals.css";
-import Link from "next/link";
+import Header from "../components/Header";
 
 export const metadata = { title: "Member Checker", description: "Upload, validate and search member profiles" };
 
@@ -7,11 +7,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <header className="nav">
-          <strong>Member Checker</strong>
-          <Link href="/">Search</Link>
-          <Link href="/upload">Upload &amp; Check</Link>
-        </header>
+        <Header />
         <main>{children}</main>
       </body>
     </html>
